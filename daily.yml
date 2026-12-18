@@ -1,0 +1,33 @@
+name: Daily Valuation Update
+on:
+  schedule:
+    - cron: '0 1 * * 2-6'   # 北京时间 09:00（覆盖美股收盘）
+    - cron: '30 9 * * 1-5'  # 北京时间 17:30（覆盖 A 股、港股估值更新）
+  workflow_dispatch:        # 支持手动一键触发
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: 安装依赖
+        run: pip install akshare pandas yfinance openai
+      - name: 拉取数据并生成 AI 简报
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_BASE_URL: ${{ secrets.LLM_BASE_URL || 'https://api.deepseek.com' }}
+          LLM_MODEL: ${{ secrets.LLM_MODEL || 'deepseek-chat' }}
+        run: python update_data.py
+      - name: 自动回写最新数据
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data.json history/
+          git diff --staged --quiet || git commit -m "chore: 自动更新估值与波段数据"
+          git push
