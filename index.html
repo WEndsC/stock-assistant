@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AI 股票板块估值与波段助手</title>
+<style>
+  :root {
+    --bg: #F5F5F7;
+    --sidebar: rgba(255, 255, 255, 0.72);
+    --card: #FFFFFF;
+    --text: #1D1D1F;
+    --sub: #6E6E73;
+    --muted: #86868B;
+    --border: rgba(0, 0, 0, 0.06);
+    --blue: #007AFF;
+    --green: #34C759;
+    --green-bg: rgba(52, 199, 89, 0.12);
+    --yellow: #B27B00;
+    --yellow-bg: rgba(255, 204, 0, 0.18);
+    --orange: #FF9500;
+    --orange-bg: rgba(255, 149, 0, 0.14);
+    --red: #FF3B30;
+    --red-bg: rgba(255, 59, 48, 0.12);
+    --gray: #6E6E73;
+    --gray-bg: rgba(142, 142, 147, 0.14);
+    --radius: 20px;
+    --shadow: 0 4px 24px rgba(0, 0, 0, 0.04);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Helvetica Neue", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* Sidebar */
+  aside {
+    width: 248px;
+    flex-shrink: 0;
+    background: var(--sidebar);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    border-right: 1px solid var(--border);
+    padding: 28px 16px;
+    display: flex;
+    flex-direction: column;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+  }
+  .brand {
+    padding: 4px 12px 24px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 18px;
+  }
+  .brand h1 { font-size: 16px; font-weight: 700; letter-spacing: -0.02em; }
+  .brand p { font-size: 12px; color: var(--sub); margin-top: 4px; }
+  .nav-group { display: flex; flex-direction: column; gap: 4px; }
+  .nav-label { font-size: 11px; font-weight: 600; color: var(--muted); padding: 12px 12px 6px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .nav-btn {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 12px; border-radius: 12px; border: none; background: transparent;
+    color: var(--text); font-size: 14px; font-weight: 500; cursor: pointer;
+    transition: all .18s ease; text-align: left;
+  }
+  .nav-btn:hover { background: rgba(0,0,0,0.04); }
+  .nav-btn.active { background: var(--blue); color: #fff; box-shadow: 0 4px 12px rgba(0,122,255,0.24); }
+  .nav-btn .count { font-size: 12px; opacity: 0.72; }
+  .sidebar-footer {
+    margin-top: auto; padding: 14px 12px; border-radius: 14px;
+    background: rgba(0,0,0,0.03); font-size: 12px; color: var(--sub); line-height: 1.5;
+  }
+  .status-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--green); margin-right: 6px; }
+
+  /* Main */
+  main { flex: 1; padding: 32px 40px 64px; max-width: 1280px; margin: 0 auto; width: 100%; }
+  .topbar { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 24px; gap: 16px; }
+  .topbar h2 { font-size: 28px; font-weight: 700; letter-spacing: -0.03em; }
+  .topbar .meta { font-size: 13px; color: var(--sub); margin-top: 4px; }
+  .pill-btn {
+    padding: 8px 16px; border-radius: 999px; border: 1px solid var(--border);
+    background: var(--card); color: var(--text); font-size: 13px; font-weight: 500;
+    cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.03); transition: .18s;
+  }
+  .pill-btn:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0,0,0,0.06); }
+
+  /* Bento */
+  .bento { display: grid; grid-template-columns: 260px 1fr 240px; gap: 18px; margin-bottom: 28px; }
+  .card {
+    background: var(--card); border-radius: var(--radius); padding: 22px;
+    border: 1px solid var(--border); box-shadow: var(--shadow);
+  }
+  .card-title { font-size: 12px; font-weight: 600; color: var(--sub); letter-spacing: 0.02em; margin-bottom: 10px; }
+  .temp-val { font-size: 42px; font-weight: 700; letter-spacing: -0.04em; line-height: 1.05; }
+  .temp-bar { height: 8px; border-radius: 99px; background: linear-gradient(90deg, #34C759 0%, #FFCC00 45%, #FF9500 72%, #FF3B30 100%); position: relative; margin: 16px 0 8px; }
+  .temp-knob { position: absolute; top: -4px; width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 3px solid var(--text); transform: translateX(-50%); box-shadow: 0 2px 6px rgba(0,0,0,0.2); }
+  .ai-text { font-size: 14px; line-height: 1.65; color: #2C2C2E; }
+  .rule-card { display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; transition: transform .18s; }
+  .rule-card:hover { transform: translateY(-2px); }
+  .rule-ratio { font-size: 32px; font-weight: 700; letter-spacing: -0.03em; color: var(--blue); }
+
+  /* Grid Cards */
+  .section-head { display: flex; align-items: center; justify-content: space-between; margin: 8px 0 16px; }
+  .section-head h3 { font-size: 18px; font-weight: 600; letter-spacing: -0.02em; }
+  .sector-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 18px; }
+  .sector-card {
+    background: var(--card); border-radius: var(--radius); padding: 22px;
+    border: 1px solid var(--border); box-shadow: var(--shadow); cursor: pointer;
+    transition: transform .2s ease, box-shadow .2s ease;
+  }
+  .sector-card:hover { transform: translateY(-3px); box-shadow: 0 10px 30px rgba(0,0,0,0.07); }
+  .sector-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+  .sector-name { font-size: 18px; font-weight: 650; letter-spacing: -0.02em; }
+  .sector-code { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .badge {
+    padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap;
+  }
+  .b-green { background: var(--green-bg); color: #1E8E3E; }
+  .b-yellow { background: var(--yellow-bg); color: var(--yellow); }
+  .b-orange { background: var(--orange-bg); color: #C96A00; }
+  .b-red { background: var(--red-bg); color: #D92B20; }
+  .b-gray { background: var(--gray-bg); color: var(--gray); }
+
+  .metric-row { margin-bottom: 12px; }
+  .metric-head { display: flex; justify-content: space-between; font-size: 12px; color: var(--sub); margin-bottom: 5px; }
+  .metric-head strong { color: var(--text); font-weight: 600; }
+  .bar-track { height: 6px; background: #EFEFF4; border-radius: 99px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 99px; transition: width .4s ease; }
+  .trend-strip {
+    margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border);
+    display: flex; justify-content: space-between; font-size: 12px; color: var(--sub);
+  }
+  .up { color: #1E8E3E; font-weight: 600; }
+  .down { color: #D92B20; font-weight: 600; }
+
+  /* Academy */
+  .academy-wrap { display: none; }
+  .calc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 24px; }
+  .input-box {
+    width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(0,0,0,0.12);
+    font-size: 18px; font-weight: 600; margin-top: 8px; outline: none;
+  }
+  .input-box:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(0,122,255,0.15); }
+  .tranche-list { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 14px; }
+  .tranche { background: var(--bg); border-radius: 14px; padding: 14px; }
+  .tranche .t-label { font-size: 12px; color: var(--sub); }
+  .tranche .t-val { font-size: 18px; font-weight: 700; margin-top: 4px; }
+  .lesson-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 18px; }
+  .lesson-card { transition: border-color .2s, box-shadow .2s; }
+  .lesson-card.highlight { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(0,122,255,0.14); }
+  .lesson-book { font-size: 12px; color: var(--blue); font-weight: 600; margin-bottom: 6px; }
+  .lesson-card h4 { font-size: 17px; margin-bottom: 8px; }
+  .lesson-card p { font-size: 13.5px; color: #3A3A3C; line-height: 1.65; }
+  .live-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .live-tag { font-size: 12px; padding: 4px 10px; border-radius: 99px; background: var(--bg); color: var(--text); cursor: pointer; }
+
+  /* Drawer */
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.24); backdrop-filter: blur(4px); opacity: 0; pointer-events: none; transition: .22s; z-index: 40; }
+  .overlay.open { opacity: 1; pointer-events: auto; }
+  .drawer {
+    position: fixed; top: 12px; right: 12px; bottom: 12px; width: 460px; max-width: calc(100vw - 24px);
+    background: rgba(255,255,255,0.96); backdrop-filter: blur(24px);
+    border-radius: 24px; box-shadow: -8px 0 40px rgba(0,0,0,0.14);
+    transform: translateX(110%); transition: transform .28s cubic-bezier(.2,.8,.2,1);
+    z-index: 50; padding: 28px; overflow-y: auto; display: flex; flex-direction: column; gap: 18px;
+  }
+  .drawer.open { transform: translateX(0); }
+  .drawer-head { display: flex; justify-content: space-between; align-items: flex-start; }
+  .close-btn { width: 32px; height: 32px; border-radius: 50%; border: none; background: var(--bg); cursor: pointer; font-size: 16px; }
+  .chart-box { background: var(--bg); border-radius: 16px; padding: 14px; }
+  .kv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .kv { background: var(--bg); border-radius: 14px; padding: 12px 14px; }
+  .kv span { font-size: 12px; color: var(--sub); display: block; }
+  .kv strong { font-size: 16px; margin-top: 4px; display: block; }
+  .cta-btn {
+    width: 100%; padding: 13px; border-radius: 14px; border: none;
+    background: var(--blue); color: #fff; font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+  @media (max-width: 960px) {
+    body { flex-direction: column; }
+    aside { width: 100%; height: auto; position: static; }
+    .bento, .calc-grid { grid-template-columns: 1fr; }
+    .tranche-list { grid-template-columns: 1fr 1fr; }
+    main { padding: 20px; }
+  }
+</style>
+</head>
+<body>
+
+<aside>
+  <div class="brand">
+    <h1>AI 估值与波段助手</h1>
+    <p>稳健波段 · 估值定安全 · 均线定节奏</p>
+  </div>
+  <div class="nav-group">
+    <div class="nav-label">市场看板</div>
+    <button class="nav-btn active" data-tab="focus"><span>💻 首页聚焦 · 科技</span><span class="count" id="cnt-focus">4</span></button>
+    <button class="nav-btn" data-tab="a_share"><span>🇨🇳 A 股全板块</span><span class="count" id="cnt-a_share">6</span></button>
+    <button class="nav-btn" data-tab="hk"><span>🇭🇰 港股市场</span><span class="count" id="cnt-hk">2</span></button>
+    <button class="nav-btn" data-tab="us"><span>🇺🇸 美股市场</span><span class="count" id="cnt-us">2</span></button>
+    <div class="nav-label">知识体系</div>
+    <button class="nav-btn" data-tab="academy"><span>📚 炒股学堂</span><span class="count">5 课</span></button>
+  </div>
+  <div class="sidebar-footer">
+    <div><span class="status-dot"></span><span id="data-mode">实时数据已就绪</span></div>
+    <div style="margin-top:4px;">更新：<span id="updated-at" class="num">--</span></div>
+  </div>
+</aside>
+
+<main>
+  <div class="topbar">
+    <div>
+      <h2 id="page-title">科技细分聚焦</h2>
+      <div class="meta" id="page-sub">半导体、PCB 按 PB 周期规则判定；AI 与人形机器人综合 PE/PB 与 20 日均线</div>
+    </div>
+    <button class="pill-btn" onclick="loadData(true)">↻ 刷新数据</button>
+  </div>
+
+  <section id="dashboard-view">
+    <div class="bento">
+      <div class="card">
+        <div class="card-title">全市场综合温度</div>
+        <div class="temp-val num" id="temp-val">--%</div>
+        <div class="temp-bar"><div class="temp-knob" id="temp-knob" style="left:50%"></div></div>
+        <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);">
+          <span>低估 0%</span><span>适中 50%</span><span>过热 100%</span>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">🤖 AI 稳健波段盘后简报</div>
+        <p class="ai-text" id="ai-summary">正在加载今日简报...</p>
+      </div>
+      <div class="card rule-card" onclick="switchTab('academy')">
+        <div>
+          <div class="card-title">🛡️ 我的仓位纪律</div>
+          <div class="rule-ratio num">2-2-1</div>
+        </div>
+        <div style="font-size:12.5px;color:var(--sub);line-height:1.5;">
+          20% 试错 · 20% 确认 · 10% 加码<br>
+          <span style="color:var(--blue);font-weight:500;">打开 2-2-1 计算器 →</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="section-head">
+      <h3 id="grid-heading">核心赛道信号</h3>
+      <span style="font-size:12.5px;color:var(--muted);">点击任意板块查看 30 日均线走势与实盘微课</span>
+    </div>
+    <div class="sector-grid" id="sector-grid"></div>
+  </section>
+
+  <section id="academy-view" class="academy-wrap">
+    <div class="card" style="margin-bottom:24px;">
+      <div class="card-title">🛡️ 2-2-1 分批建仓计算器（防范假突破 · 保留 50% 安全垫）</div>
+      <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
+        <div style="flex:1;min-width:220px;">
+          <label style="font-size:13px;color:var(--sub);">计划投入单个科技板块的总预算（元）</label>
+          <input id="budget-input" class="input-box num" type="number" value="100000" step="10000" oninput="renderCalc()" />
+        </div>
+        <div style="flex:1.4;min-width:260px;font-size:13px;color:var(--sub);line-height:1.6;">
+          <strong>执行铁律：</strong>① 仅在 🟢 右侧启动时打入第 1 笔 20% 试错仓；② 若 3–5 日不破 MA20 再打第 2 笔 20%；③ 趋势确立回踩不破补最后 10%，其余 50% 留作现金安全垫。
+        </div>
+      </div>
+      <div class="tranche-list" id="tranche-list"></div>
+    </div>
+
+    <div class="section-head">
+      <h3>📖 经典投研微课（自动绑定当日实盘板块）</h3>
+    </div>
+    <div class="lesson-grid" id="lesson-grid"></div>
+  </section>
+</main>
+
+<div class="overlay" id="overlay" onclick="closeDrawer()"></div>
+<div class="drawer" id="drawer">
+  <div class="drawer-head">
+    <div>
+      <div id="d-badge" class="badge b-green" style="display:inline-block;margin-bottom:8px;"></div>
+      <h3 id="d-name" style="font-size:24px;letter-spacing:-0.02em;"></h3>
+      <div id="d-code" style="font-size:13px;color:var(--muted);margin-top:2px;"></div>
+    </div>
+    <button class="close-btn" onclick="closeDrawer()">✕</button>
+  </div>
+  <div class="chart-box">
+    <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--sub);margin-bottom:8px;">
+      <span>近 30 日收盘走势（蓝线）与 MA20 成本线（虚线）</span>
+      <span id="d-bias" class="num"></span>
+    </div>
+    <svg id="d-svg" viewBox="0 0 380 140" width="100%" height="140"></svg>
+  </div>
+  <div class="kv-grid" id="d-kvs"></div>
+  <div class="card" style="padding:16px;background:var(--bg);box-shadow:none;">
+    <div class="card-title">🧭 稳健波段操作纪律</div>
+    <p id="d-action" style="font-size:13.5px;line-height:1.6;"></p>
+  </div>
+  <button class="cta-btn" id="d-lesson-btn">查看对应实盘微课 →</button>
+</div>
+
+<script>
+const FALLBACK_DATA = {"updated_at": "2026-12-18 17:35", "temperature": 42.6, "ai_summary": "今日科技细分板块呈现结构分化：半导体与 PCB/元件估值均处于历史低位（PB分位低于30%），其中半导体已率先放量站上拐头向上的 20 日均线，触发「右侧启动」；PCB 仍受均线压制，保持「左侧磨底」观察。AI/算力与人形机器人趋势稳健，建议严守 2-2-1 分批纪律，不追高、防假突破。（仅供投研学习参考，不构成投资建议）", "items": [{"id": "semi", "name": "半导体", "group": "focus", "source": "sw", "code": "801081", "is_cyclical": true, "pe": 64.2, "pe_pct": 78.5, "pb": 3.18, "pb_pct": 21.4, "trend": {"price": 3842.5, "ma20": 3715.2, "ma60": 3620.8, "above_ma20": true, "above_ma60": true, "ma20_rising": true, "bias_ma20": 3.43}, "signal": {"color": "green", "label": "右侧启动（周期底部观察）", "action": "低估且站上拐头均线，资金回流确认，适合按 2-2-1 纪律开启首批 20% 试错仓", "lesson_id": "right_side"}, "history": [3520, 3545, 3510, 3495, 3530, 3560, 3550, 3585, 3610, 3590, 3625, 3640, 3630, 3665, 3680, 3670, 3695, 3710, 3705, 3735, 3750, 3742, 3768, 3790, 3785, 3810, 3802, 3820, 3831, 3842.5]}, {"id": "pcb", "name": "PCB / 元件", "group": "focus", "source": "sw", "code": "801085", "is_cyclical": true, "pe": 52.8, "pe_pct": 73.2, "pb": 2.45, "pb_pct": 24.8, "trend": {"price": 4612.3, "ma20": 4738.6, "ma60": 4810.4, "above_ma20": false, "above_ma60": false, "ma20_rising": false, "bias_ma20": -2.67}, "signal": {"color": "yellow", "label": "左侧磨底（周期底部观察）", "action": "PB 分位进入低估区，但价格仍受 20 日均线压制，放入观察池防接飞刀", "lesson_id": "left_side"}, "history": [4920, 4905, 4880, 4890, 4855, 4830, 4845, 4810, 4795, 4800, 4770, 4755, 4760, 4730, 4715, 4725, 4695, 4680, 4690, 4668, 4655, 4670, 4645, 4630, 4642, 4625, 4618, 4632, 4620, 4612.3]}, {"id": "ai", "name": "AI / 算力", "group": "focus", "source": "csi", "code": "930713", "is_cyclical": false, "pe": 48.6, "pe_pct": 58.0, "pb": 4.92, "pb_pct": 54.5, "trend": {"price": 1485.6, "ma20": 1432.4, "ma60": 1368.9, "above_ma20": true, "above_ma60": true, "ma20_rising": true, "bias_ma20": 3.71}, "signal": {"color": "orange", "label": "趋势持有", "action": "均线趋势完好，已有底仓可跟随持有并设移动止盈，不盲目追高", "lesson_id": "trend_hold"}, "history": [1340, 1352, 1348, 1365, 1372, 1368, 1385, 1392, 1388, 1405, 1412, 1408, 1420, 1428, 1419, 1435, 1442, 1438, 1449, 1455, 1451, 1460, 1468, 1462, 1471, 1478, 1474, 1480, 1482, 1485.6]}, {"id": "robot", "name": "人形机器人", "group": "focus", "source": "csi", "code": "H30590", "is_cyclical": false, "pe": 55.4, "pe_pct": 66.8, "pb": 4.15, "pb_pct": 61.2, "trend": {"price": 1126.4, "ma20": 1142.8, "ma60": 1105.0, "above_ma20": false, "above_ma60": true, "ma20_rising": false, "bias_ma20": -1.44}, "signal": {"color": "gray", "label": "震荡观望", "action": "估值适中但短期回踩跌破 20 日均线，耐心等待放量企稳或回踩低估区", "lesson_id": "stage_analysis"}, "history": [1095, 1110, 1122, 1135, 1148, 1160, 1152, 1168, 1175, 1162, 1158, 1170, 1164, 1155, 1149, 1158, 1150, 1144, 1152, 1146, 1140, 1148, 1139, 1135, 1141, 1134, 1130, 1133, 1129, 1126.4]}, {"id": "bank", "name": "银行", "group": "a_share", "source": "sw", "code": "801780", "is_cyclical": true, "pe": 5.82, "pe_pct": 38.4, "pb": 0.61, "pb_pct": 28.6, "trend": {"price": 3428.0, "ma20": 3392.5, "ma60": 3340.2, "above_ma20": true, "above_ma60": true, "ma20_rising": true, "bias_ma20": 1.05}, "signal": {"color": "green", "label": "右侧启动", "action": "低估值且稳步运行于均线上方，适合稳健底仓分批配置", "lesson_id": "right_side"}, "history": [3320, 3330, 3325, 3340, 3348, 3342, 3355, 3360, 3358, 3368, 3375, 3370, 3380, 3386, 3382, 3390, 3395, 3392, 3402, 3408, 3405, 3412, 3415, 3410, 3418, 3421, 3419, 3424, 3426, 3428.0]}, {"id": "csi300", "name": "沪深300", "group": "a_share", "source": "csi", "code": "000300", "is_cyclical": false, "pe": 12.6, "pe_pct": 44.2, "pb": 1.36, "pb_pct": 36.8, "trend": {"price": 3985.4, "ma20": 3952.0, "ma60": 3890.6, "above_ma20": true, "above_ma60": true, "ma20_rising": true, "bias_ma20": 0.85}, "signal": {"color": "orange", "label": "趋势持有", "action": "宽基估值处于合理区间，均线多头排列，底仓稳健持有", "lesson_id": "trend_hold"}, "history": [3870, 3882, 3875, 3890, 3902, 3898, 3910, 3918, 3915, 3928, 3935, 3930, 3942, 3948, 3944, 3952, 3960, 3955, 3964, 3968, 3962, 3970, 3974, 3969, 3976, 3980, 3978, 3982, 3983, 3985.4]}, {"id": "hstech", "name": "恒生科技", "group": "hk", "source": "yf", "code": "3033.HK", "is_cyclical": false, "pe": 21.4, "pe_pct": 24.5, "pb": 2.38, "pb_pct": 27.1, "trend": {"price": 4.82, "ma20": 4.68, "ma60": 4.52, "above_ma20": true, "above_ma60": true, "ma20_rising": true, "bias_ma20": 2.99}, "signal": {"color": "green", "label": "右侧启动", "action": "低估且站上拐头均线，资金回流确认，适合分批建仓", "lesson_id": "right_side"}, "history": [4.42, 4.46, 4.44, 4.49, 4.53, 4.51, 4.56, 4.59, 4.57, 4.61, 4.64, 4.62, 4.66, 4.69, 4.67, 4.71, 4.73, 4.7, 4.74, 4.76, 4.75, 4.77, 4.79, 4.78, 4.8, 4.81, 4.79, 4.81, 4.81, 4.82]}, {"id": "hsi", "name": "恒生指数", "group": "hk", "source": "yf", "code": "2800.HK", "is_cyclical": false, "pe": 9.8, "pe_pct": 31.2, "pb": 1.04, "pb_pct": 28.8, "trend": {"price": 20.45, "ma20": 20.62, "ma60": 20.3, "above_ma20": false, "above_ma60": true, "ma20_rising": false, "bias_ma20": -0.82}, "signal": {"color": "yellow", "label": "左侧磨底", "action": "估值已进入便宜区，但价格仍受均线压制，放入观察池防接飞刀", "lesson_id": "left_side"}, "history": [20.9, 20.85, 20.88, 20.8, 20.76, 20.82, 20.74, 20.7, 20.72, 20.68, 20.65, 20.7, 20.62, 20.6, 20.64, 20.58, 20.55, 20.59, 20.54, 20.52, 20.56, 20.5, 20.48, 20.52, 20.49, 20.47, 20.5, 20.46, 20.44, 20.45]}, {"id": "ndx", "name": "纳斯达克100", "group": "us", "source": "yf", "code": "QQQ", "is_cyclical": false, "pe": 34.8, "pe_pct": 82.4, "pb": 8.65, "pb_pct": 86.2, "trend": {"price": 512.4, "ma20": 521.8, "ma60": 508.5, "above_ma20": false, "above_ma60": true, "ma20_rising": false, "bias_ma20": -1.8}, "signal": {"color": "red", "label": "趋势走弱", "action": "估值偏高且跌破 20 日均线，风险大于收益，建议分批止盈", "lesson_id": "risk_control"}, "history": [528, 531, 529, 534, 536, 533, 530, 532, 528, 526, 529, 525, 523, 526, 522, 520, 523, 519, 518, 521, 517, 516, 519, 515, 514, 516, 514, 513, 513, 512.4]}, {"id": "spx", "name": "标普500", "group": "us", "source": "yf", "code": "SPY", "is_cyclical": false, "pe": 27.1, "pe_pct": 76.0, "pb": 4.95, "pb_pct": 79.4, "trend": {"price": 604.2, "ma20": 598.6, "ma60": 586.4, "above_ma20": true, "above_ma60": true, "ma20_rising": true, "bias_ma20": 0.94}, "signal": {"color": "orange", "label": "趋势持有", "action": "估值偏高但均线趋势未破，已有仓位设移动止盈，切忌高位追涨", "lesson_id": "trend_hold"}, "history": [586, 588, 587, 590, 591, 589, 592, 594, 593, 595, 596, 595, 597, 598, 596, 599, 600, 599, 601, 602, 600, 601, 603, 602, 603, 604, 602, 603, 604, 604.2]}]};
+
+const LESSONS = [
+  {
+    id: "right_side",
+    book: "《笑傲牛熊》 · 斯坦·温斯坦",
+    title: "🟢 右侧启动：为什么等站上拐头均线再买？",
+    body: "20 日均线代表过去一个月的市场平均持仓成本。当板块处于低估区且价格放量站上拐头向上的 MA20，说明恐慌盘已出清、增量资金开始回流。此时用 2-2-1 纪律打入首笔 20% 试错仓，既能搭上主升顺风车，又能防假突破。"
+  },
+  {
+    id: "left_side",
+    book: "《周期》 · 霍华德·马克斯",
+    title: "🟡 左侧磨底：低 PB + 高 PE 为何反而亮绿灯？",
+    body: "半导体、PCB 等重资产制造行业在景气低谷期净利润骤降，会导致 PE 被分母拉高而失真；但厂房设备等净资产（PB）稳健。低 PB + 高 PE 往往对应周期底部，但底部可能持续数月，放在观察池等均线企稳，可避免接飞刀。"
+  },
+  {
+    id: "trend_hold",
+    book: "《彼得·林奇的成功投资》",
+    title: "🟠 趋势持有：买对了如何拿得住？",
+    body: "波段交易的大部分利润来自趋势延续阶段。只要板块仍运行在 MA20 上方且未出现明显放量滞涨，就不必因为短期震荡提前下车；可以把 20 日均线设为移动止盈线，让利润奔跑，同时绝不在高位情绪过热时追买。"
+  },
+  {
+    id: "risk_control",
+    book: "《日本蜡烛图技术》 · 史蒂夫·尼森",
+    title: "🔴 趋势走弱：高位跌破均线的止盈红线",
+    body: "当估值进入 70% 以上高位区，说明市场已经透支了乐观预期。一旦收盘有效跌破 20 日均线，意味着近一个月追高的资金全部转为套牢盘，容易引发踩踏。此时应果断分批止盈，锁定波段收益。"
+  },
+  {
+    id: "stage_analysis",
+    book: "稳健波段通识",
+    title: "⚪ 震荡观望：空仓等待也是交易的一部分",
+    body: "估值不高不低、价格反复穿梭于均线附近时，盈亏比最差。频繁进出只会磨损手续费和心态。稳健波段派全年只需抓住 2–3 次「低估 + 均线启动」的高胜率共振机会。"
+  }
+];
+
+let APP_DATA = FALLBACK_DATA;
+let CURRENT_TAB = "focus";
+
+function pctColor(p) {
+  if (p <= 30) return "var(--green)";
+  if (p < 70) return "var(--orange)";
+  return "var(--red)";
+}
+
+async function loadData(force = false) {
+  const modeEl = document.getElementById("data-mode");
+  try {
+    const res = await fetch("./data.json?t=" + Date.now(), { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    APP_DATA = await res.json();
+    modeEl.textContent = "已连接 data.json";
+  } catch (e) {
+    APP_DATA = FALLBACK_DATA;
+    modeEl.textContent = "内置演示数据（部署后自动更新）";
+  }
+  renderAll();
+}
+
+function switchTab(tab) {
+  CURRENT_TAB = tab;
+  document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+  document.getElementById("dashboard-view").style.display = tab === "academy" ? "none" : "block";
+  document.getElementById("academy-view").style.display = tab === "academy" ? "block" : "none";
+  const titles = {
+    focus: ["科技细分聚焦", "半导体、PCB 按 PB 周期规则判定；AI 与人形机器人综合 PE/PB 与 20 日均线"],
+    a_share: ["A 股全板块监控", "覆盖科技细分、银行大金融与沪深 300 宽基"],
+    hk: ["港股核心指数", "追踪恒生科技与恒生指数估值与均线状态"],
+    us: ["美股核心指数", "追踪纳斯达克 100 与标普 500 估值水位与风控信号"],
+    academy: ["📚 炒股学堂 · 稳健波段体系", "经典著作浓缩 + 2-2-1 仓位计算器 + 当日实盘联动"]
+  };
+  document.getElementById("page-title").textContent = titles[tab][0];
+  document.getElementById("page-sub").textContent = titles[tab][1];
+  renderAll();
+}
+
+function renderAll() {
+  const items = APP_DATA.items || [];
+  document.getElementById("updated-at").textContent = APP_DATA.updated_at || "--";
+  document.getElementById("temp-val").textContent = (APP_DATA.temperature ?? "--") + "%";
+  document.getElementById("temp-knob").style.left = Math.min(100, Math.max(0, APP_DATA.temperature || 50)) + "%";
+  document.getElementById("ai-summary").textContent = APP_DATA.ai_summary || "";
+
+  document.getElementById("cnt-focus").textContent = items.filter(x => x.group === "focus").length;
+  document.getElementById("cnt-a_share").textContent = items.filter(x => x.group === "focus" || x.group === "a_share").length;
+  document.getElementById("cnt-hk").textContent = items.filter(x => x.group === "hk").length;
+  document.getElementById("cnt-us").textContent = items.filter(x => x.group === "us").length;
+
+  if (CURRENT_TAB !== "academy") {
+    const filtered = items.filter(x =>
+      CURRENT_TAB === "a_share" ? (x.group === "focus" || x.group === "a_share") : x.group === CURRENT_TAB
+    );
+    const grid = document.getElementById("sector-grid");
+    grid.innerHTML = filtered.map(item => {
+      const t = item.trend || {};
+      const s = item.signal || { color: "gray", label: "观望" };
+      const biasSign = (t.bias_ma20 || 0) >= 0 ? "+" : "";
+      return `
+        <div class="sector-card" onclick="openDrawer('${item.id}')">
+          <div class="sector-top">
+            <div>
+              <div class="sector-name">${item.name}</div>
+              <div class="sector-code num">${item.code} ${item.is_cyclical ? "· 周期PB优先" : "· 综合估值"}</div>
+            </div>
+            <span class="badge b-${s.color}">${s.label}</span>
+          </div>
+          <div class="metric-row">
+            <div class="metric-head"><span>PB 市净率 · <strong class="num">${item.pb}</strong></span><strong class="num">${item.pb_pct}% 分位</strong></div>
+            <div class="bar-track"><div class="bar-fill" style="width:${item.pb_pct}%;background:${pctColor(item.pb_pct)}"></div></div>
+          </div>
+          <div class="metric-row">
+            <div class="metric-head"><span>PE 市盈率 · <strong class="num">${item.pe}</strong></span><strong class="num">${item.pe_pct}% 分位</strong></div>
+            <div class="bar-track"><div class="bar-fill" style="width:${item.pe_pct}%;background:${pctColor(item.pe_pct)}"></div></div>
+          </div>
+          <div class="trend-strip num">
+            <span>现价 ${t.price} / MA20 ${t.ma20}</span>
+            <span class="${t.above_ma20 ? "up" : "down"}">${t.above_ma20 ? "站上MA20" : "位于MA20下"} (${biasSign}${t.bias_ma20}%)</span>
+          </div>
+        </div>
+      `;
+    }).join("");
+  } else {
+    renderCalc();
+    renderLessons();
+  }
+}
+
+function renderCalc() {
+  const total = Math.max(0, Number(document.getElementById("budget-input").value) || 0);
+  const fmt = v => "¥" + Math.round(v).toLocaleString("zh-CN");
+  const list = [
+    ["第 1 批 · 试错仓 (20%)", total * 0.20, "右侧启动信号触发"],
+    ["第 2 批 · 确认仓 (20%)", total * 0.20, "站稳 MA20 确认有效"],
+    ["第 3 批 · 加码仓 (10%)", total * 0.10, "趋势回踩不破补足"],
+    ["现金安全垫 (50%)", total * 0.50, "应对极端回撤/轮动"]
+  ];
+  document.getElementById("tranche-list").innerHTML = list.map(([l, v, note]) => `
+    <div class="tranche">
+      <div class="t-label">${l}</div>
+      <div class="t-val num">${fmt(v)}</div>
+      <div style="font-size:11.5px;color:var(--muted);margin-top:4px;">${note}</div>
+    </div>
+  `).join("");
+}
+
+function renderLessons(highlightId = null) {
+  const items = APP_DATA.items || [];
+  document.getElementById("lesson-grid").innerHTML = LESSONS.map(ls => {
+    const matched = items.filter(x => x.signal && x.signal.lesson_id === ls.id);
+    return `
+      <div class="card lesson-card ${highlightId === ls.id ? "highlight" : ""}" id="lesson-${ls.id}">
+        <div class="lesson-book">${ls.book}</div>
+        <h4>${ls.title}</h4>
+        <p>${ls.body}</p>
+        <div class="live-tags">
+          ${matched.length ? matched.map(m => `<span class="live-tag" onclick="openDrawer('${m.id}')">📍 实盘案例：${m.name}</span>`).join("") : '<span class="live-tag" style="opacity:.6">当前无触发该信号的板块</span>'}
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+function openDrawer(id) {
+  const item = (APP_DATA.items || []).find(x => x.id === id);
+  if (!item) return;
+  const t = item.trend || {};
+  const s = item.signal || {};
+  const badge = document.getElementById("d-badge");
+  badge.className = "badge b-" + (s.color || "gray");
+  badge.textContent = s.label || "";
+  document.getElementById("d-name").textContent = item.name;
+  document.getElementById("d-code").textContent = `${item.code} · ${item.is_cyclical ? "周期制造类（PB 优先判定）" : "综合估值判定"}`;
+  document.getElementById("d-bias").textContent = `偏离 MA20: ${(t.bias_ma20 >= 0 ? "+" : "") + t.bias_ma20}%`;
+  document.getElementById("d-action").textContent = s.action || "";
+  document.getElementById("d-kvs").innerHTML = `
+    <div class="kv"><span>PE / 历史分位</span><strong class="num">${item.pe} (${item.pe_pct}%)</strong></div>
+    <div class="kv"><span>PB / 历史分位</span><strong class="num">${item.pb} (${item.pb_pct}%)</strong></div>
+    <div class="kv"><span>现价 / MA20</span><strong class="num">${t.price} / ${t.ma20}</strong></div>
+    <div class="kv"><span>MA60 季度生命线</span><strong class="num">${t.ma60} (${t.above_ma60 ? "上方" : "下方"})</strong></div>
+  `;
+  drawSvg(item.history || [], t.ma20);
+  document.getElementById("d-lesson-btn").onclick = () => {
+    closeDrawer();
+    switchTab("academy");
+    renderLessons(s.lesson_id);
+    setTimeout(() => document.getElementById("lesson-" + s.lesson_id)?.scrollIntoView({ behavior: "smooth", block: "center" }), 80);
+  };
+  document.getElementById("overlay").classList.add("open");
+  document.getElementById("drawer").classList.add("open");
+}
+
+function closeDrawer() {
+  document.getElementById("overlay").classList.remove("open");
+  document.getElementById("drawer").classList.remove("open");
+}
+
+function drawSvg(hist, ma20) {
+  const svg = document.getElementById("d-svg");
+  if (!hist.length) { svg.innerHTML = ""; return; }
+  const all = [...hist, ma20].filter(Boolean);
+  const min = Math.min(...all) * 0.99, max = Math.max(...all) * 1.01;
+  const W = 380, H = 140, pad = 12;
+  const mapX = i => pad + (i / Math.max(hist.length - 1, 1)) * (W - pad * 2);
+  const mapY = v => H - pad - ((v - min) / Math.max(max - min, 1e-6)) * (H - pad * 2);
+  const pts = hist.map((v, i) => `${mapX(i).toFixed(1)},${mapY(v).toFixed(1)}`).join(" ");
+  const maY = mapY(ma20).toFixed(1);
+  svg.innerHTML = `
+    <line x1="${pad}" y1="${maY}" x2="${W - pad}" y2="${maY}" stroke="#FF9500" stroke-width="1.5" stroke-dasharray="5 4" />
+    <polyline fill="none" stroke="#007AFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" points="${pts}" />
+    <circle cx="${mapX(hist.length - 1)}" cy="${mapY(hist[hist.length - 1])}" r="4" fill="#007AFF" />
+  `;
+}
+
+document.querySelectorAll(".nav-btn").forEach(btn => btn.addEventListener("click", () => switchTab(btn.dataset.tab)));
+loadData();
+</script>
+</body>
+</html>
